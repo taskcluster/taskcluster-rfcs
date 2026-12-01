@@ -59,3 +59,4 @@
 | RFC#190 | [Queue change task / task group priority](0190-queue-change-task-run-priority.md)                                                                                                 |
 | RFC#191 | [Worker Manager launch configurations](0191-worker-manager-launch-configs.md)                                                                                                     |
 | RFC#196 | [Trigger Hooks from Github Service](0196-trigger-hooks-from-github-service.md)                                                                                                    |
+| RFC#199 | [Rotate static client access tokens without downtime](0199-static-client-token-rotation.md)                                                                                       |
