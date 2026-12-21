@@ -1,5 +1,5 @@
-# RFC <number> - Regional artifact copies for in-cloud readers
-* Comments: [#<number>](https://github.com/taskcluster/taskcluster-rfcs/pull/<number>)
+# RFC 0200 - Regional artifact copies for in-cloud readers
+* Comments: [#0200](https://github.com/taskcluster/taskcluster-rfcs/pull/200)
 * Proposed by: @cmongr
 
 # Summary
@@ -19,7 +19,7 @@ The queue gains three generic, opt-in pieces:
 Making the copies (which artifacts, when, verification) is done by a separate copier that is the only
 writer of the regional buckets. The queue does not care how copies are made, only which ones exist.
 
-![Download path with regional copies](xxxx-regional-artifact-copies/download-path.png)
+![Download path with regional copies](0200-regional-artifact-copies/download-path.png)
 
 ## Motivation
 
@@ -162,7 +162,7 @@ Deployment-specific, not part of the queue (see Ownership). Requirements:
   resolved, except for `exception` runs (25 more minutes). So: resolved + 45 min for `completed` /
   `failed` runs; resolved + 70 min, or skipped, for `exception` runs.
 
-  ![When an artifact is safe to copy](xxxx-regional-artifact-copies/when-safe-to-copy.png)
+  ![When an artifact is safe to copy](0200-regional-artifact-copies/when-safe-to-copy.png)
 
 * **How:** server-side GCS rewrite from the main bucket to the regional bucket, preconditioned on the
   source generation seen at the start; then compare the copy's size and crc32c with the source. Register
