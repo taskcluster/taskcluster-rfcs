@@ -196,20 +196,41 @@ Deployment-specific, not part of the queue (see Ownership). Requirements:
 * Off by default; deployments that do not configure regional copies see no behaviour change, no new
   table reads, and no new dependencies.
 
-## 9. Relation to the Object Service
+## 9. Alternative: build this on the Object Service
 
 RFC 120 lists cloud-mirror's "cross-region replication and cache management" as something the Object
-Service would absorb, and the Object Service already knows when an upload is complete
-(`finishArtifact`), which would remove the 45-minute wait. However:
+Service would absorb. The queue handles `s3` and `object` artifacts side by side, so only the worker pools
+that produce the copied artifacts would need to upload with `storageType: object`
+(`createObjectArtifacts` in generic-worker). That is a per-worker setting and those pools are shared: on
+2026-12-02, images, toolchains and fetches were 2.6% of the tasks of `gecko-3/b-linux-docker-amd`. So either
+everything those pools upload becomes `object` (installers and logs included), or these tasks move to pools of
+their own.
 
-* firefox-ci artifacts are almost all `storageType: s3` today (to confirm), so this would first require
-  moving firefox-ci uploads to `object`;
-* `queue.getArtifact` calls `object.startDownload` from the queue's own server
-  (`services/queue/src/artifacts.js`), so an Object Service middleware sees the queue's address, not the
-  client's; the client region would have to be passed through.
+What it would replace in this RFC:
 
-This RFC keeps the registry keyed on `taskId/runId/name/region`, so the same semantics can move into an
-Object Service middleware later.
+* The copy delay: `finishArtifact` says when an upload is complete, so there is no need to wait for upload
+  URLs to expire. (The S3-style backend's PUT URLs also stay valid for 45 minutes after that; a finished
+  object is immutable by contract.)
+* The redirect rule and the lookup of copies would live in an Object Service middleware instead of the queue.
+
+What would still have to be written: the client region detection, the record of which copies exist, the
+copier, the regional buckets, the kill switch and the health check. The Object Service has no replication
+today; its only non-test middleware is `cdn`.
+
+What adopting it needs first, from the current code:
+
+* pass the client's address (or region) from `queue.getArtifact` to `object.startDownload`, a small change;
+* `CdnMiddleware` only implements `downloadRequest`, while `queue.getArtifact` uses `startDownload`, so
+  `object` artifacts fetched through the queue would currently bypass the CDN. Azure, data center and
+  other external readers need `startDownloadRequest` implemented as well;
+* GCS is only supported through its S3 emulation, without `Content-Disposition` for HTML artifacts
+  ([taskcluster#4748](https://github.com/taskcluster/taskcluster/issues/4748));
+* production experience on firefox-ci: in a sample of one task from each of 72 task queues (2026-12-17), no
+  artifact used `object` (733 were `s3`), and generic-worker's object artifact test against real services is skipped
+  ([taskcluster#6308](https://github.com/taskcluster/taskcluster/issues/6308)).
+
+The registry is keyed on `taskId/runId/name/region` in both cases. Which of the two to build is an open
+question, see below.
 
 ## Expected effect (firefox-ci, estimates)
 
@@ -244,7 +265,11 @@ At any step, turning the kill switch off returns to exactly today's behaviour.
 * **Copy trigger:** Pulse-driven (copy every matching artifact to every enabled region after resolution;
   simple, no dependency on CDN logs, copies some objects that are never read in a region) or read-driven
   (only what GCP clients in a region actually read; needs the CDN request log pipeline).
-* **Copy delay:** resolved + 45 min (exception runs skipped or + 70 min), or wait for the Object Service.
+* **Queue or Object Service** (section 9): add the lookup and redirect to the queue as described here, or
+  build them as an Object Service middleware and move the producing pools to `object` artifacts. This also
+  depends on whether the Object Service is to be kept
+  ([taskcluster#5074](https://github.com/taskcluster/taskcluster/issues/5074)).
+* **Copy delay**, if built in the queue: resolved + 45 min (exception runs skipped or + 70 min).
 * **Name patterns** for the first phases, and whether non-firefox-ci deployments want them configurable
   per deployment or per project.
 * **Azure:** out of scope here (11% of CDN bytes); the same registry could serve an Azure region later.
